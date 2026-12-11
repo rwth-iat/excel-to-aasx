@@ -39,8 +39,9 @@ export async function renderDiagram(id, source) {
   return response.blob();
 }
 
+// keepalive: the request outlives the page that sends it while leaving.
 export async function closeWorkspace(id) {
-  await fetch(base(id), { method: "DELETE" });
+  await fetch(base(id), { method: "DELETE", keepalive: true });
 }
 
 export const packageUrl = (id) => `${base(id)}/package.aasx`;

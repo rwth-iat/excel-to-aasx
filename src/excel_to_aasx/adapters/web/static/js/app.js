@@ -155,22 +155,19 @@ $("try-example").addEventListener("click", async () => {
 });
 $("build-pdf").addEventListener("click", buildPdf);
 
-// Two clicks instead of a dialog: the session and unsaved edits are discarded.
-let confirmTimer = null;
-$("new-file").addEventListener("click", async () => {
-  const button = $("new-file");
-  if (!button.classList.contains("confirm")) {
-    button.classList.add("confirm");
-    button.textContent = "Click again to discard";
-    confirmTimer = setTimeout(() => {
-      button.classList.remove("confirm");
-      button.textContent = "New file";
-    }, 4000);
-    return;
-  }
-  clearTimeout(confirmTimer);
-  await api.closeWorkspace(workspace).catch(() => {});
-  location.reload();
-});
+// Leaving goes through the browser's own "Leave site?" dialog (beforeunload below).
+$("new-file").addEventListener("click", () => location.assign("/"));
 $("tab-html").addEventListener("click", () => showTab("html"));
 $("tab-pdf").addEventListener("click", () => showTab("pdf"));
+// The session cannot be reached again once the page is left, edited or not. Browsers
+// show their own wording.
+window.addEventListener("beforeunload", (event) => {
+  if (!workspace) return;
+  event.preventDefault();
+  event.returnValue = "";  // Safari before 17 ignores preventDefault here
+});
+// Confirmed: free the session now instead of after two idle hours. A page kept in the
+// back-forward cache may come back, so its session stays.
+window.addEventListener("pagehide", (event) => {
+  if (workspace && !event.persisted) api.closeWorkspace(workspace).catch(() => {});
+});

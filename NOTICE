@@ -39,6 +39,8 @@ Third-party files shipped with this project
   src/excel_to_aasx/adapters/templates/idta/LICENSE-DejaVu.txt.
 - CodeMirror and Asciidoctor.js (src/excel_to_aasx/adapters/web/static/vendor/):
   MIT, see the *.LICENSE files next to them.
+- PDF.js (src/excel_to_aasx/adapters/web/static/vendor/pdf*.mjs): Apache
+  License 2.0, Copyright Mozilla Foundation, see pdfjs.LICENSE next to them.
 - IDTA cover graphics, logo, badge, theme and stylesheet
   (src/excel_to_aasx/adapters/templates/idta/assets/ other than the fonts):
   taken from an IDTA submodel template package. They are not covered by the

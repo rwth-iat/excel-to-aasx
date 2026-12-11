@@ -1,6 +1,6 @@
 # 0006. Live preview in HTML in the browser; the PDF is built on request
 
-- **Status:** accepted; PlantUML diagrams in the preview revised by ADR 0011
+- **Status:** accepted; PlantUML diagrams in the preview revised by ADR 0011; PDF tab amended 2026-12-11
 - **Date:** 2026-11-19
 - **Relates to:** ADR 0004, ADR 0005, the web editor
 
@@ -10,7 +10,7 @@ The editor should feel like Overleaf: edit AsciiDoc on the left, see the result 
 
 ## Decision
 
-While typing, the browser renders the AsciiDoc to HTML with asciidoctor.js; the server does no work. A "Build PDF" button sends the current text to the server, which builds the exact PDF (ADR 0004) for checking and download. The HTML preview is shown in a sandboxed iframe with scripts disabled, because AsciiDoc can carry raw HTML. The iframe has `sandbox="allow-same-origin"` without `allow-scripts`: nothing in it can run (checked with an `onerror` handler in a passthrough block), and the page can replace its body in place, so the preview keeps its scroll position while typing. The preview renders with `env-pdf` set, so it shows the same `ifdef` branches as the PDF. Every rendered block carries its source line (asciidoctor.js `sourcemap`, as a `src-line-N` role), so the preview follows the editor: the top visible line while scrolling, the cursor line while typing.
+While typing, the browser renders the AsciiDoc to HTML with asciidoctor.js; the server does no work. Opening the PDF tab sends the current text to the server, which builds the exact PDF (ADR 0004) for checking and download; it rebuilds only if the text changed since the last build, and never on page load (amended 2026-12-11, replacing a separate "Build PDF" button). The HTML preview is shown in a sandboxed iframe with scripts disabled, because AsciiDoc can carry raw HTML. The iframe has `sandbox="allow-same-origin"` without `allow-scripts`: nothing in it can run (checked with an `onerror` handler in a passthrough block), and the page can replace its body in place, so the preview keeps its scroll position while typing. The preview renders with `env-pdf` set, so it shows the same `ifdef` branches as the PDF. Every rendered block carries its source line (asciidoctor.js `sourcemap`, as a `src-line-N` role), so the preview follows the editor: the top visible line while scrolling, the cursor line while typing.
 
 ## Consequences
 

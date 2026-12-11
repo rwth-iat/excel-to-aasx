@@ -26,9 +26,12 @@ function listIssues(issues) {
     `${errors} error(s), ${issues.length - errors} warning(s) while preparing the document`;
   const list = $("issues-list");
   list.replaceChildren(...issues.map((issue) => {
+    const severity = issue.severity === "error" ? "error" : "warning";
+    const tag = document.createElement("span");
+    tag.className = `sev sev-${severity}`;
+    tag.textContent = severity;
     const item = document.createElement("li");
-    item.className = issue.severity;
-    item.textContent = `${issue.severity} ${issue.location}: ${issue.message}`;
+    item.append(tag, ` ${issue.location}: ${issue.message}`);
     return item;
   }));
   $("issues").hidden = issues.length === 0;

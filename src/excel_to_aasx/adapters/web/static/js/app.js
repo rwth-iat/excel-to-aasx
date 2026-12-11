@@ -1,12 +1,17 @@
 import { basicSetup, EditorView } from "/static/vendor/codemirror.js";
 import * as api from "./api.js";
 import { createDiagrams } from "./diagrams.js";
+import { createPdfView } from "./pdfview.js";
 import { renderPreview, showDiagrams, syncPreview } from "./preview.js";
 
 const $ = (id) => document.getElementById(id);
 let workspace = null;
 let editor = null;
-let pdfUrl = null;
+let builtText = null;
+let builds = 0;
+let building = null;
+let pdfMessage = null;
+let pdfView = null;
 let previewTimer = null;
 let saveTimer = null;
 let diagrams = null;
@@ -26,9 +31,12 @@ function listIssues(issues) {
     `${errors} error(s), ${issues.length - errors} warning(s) while preparing the document`;
   const list = $("issues-list");
   list.replaceChildren(...issues.map((issue) => {
+    const severity = issue.severity === "error" ? "error" : "warning";
+    const tag = document.createElement("span");
+    tag.className = `sev sev-${severity}`;
+    tag.textContent = severity;
     const item = document.createElement("li");
-    item.className = issue.severity;
-    item.textContent = `${issue.severity} ${issue.location}: ${issue.message}`;
+    item.append(tag, ` ${issue.location}: ${issue.message}`);
     return item;
   }));
   $("issues").hidden = issues.length === 0;
@@ -105,28 +113,43 @@ async function handleFile(file) {
 function showTab(which) {
   const pdf = which === "pdf";
   $("preview").hidden = pdf;
-  $("pdf").hidden = !pdf;
+  $("pdf").hidden = !pdf || pdfMessage !== null;
+  $("pdf-state").hidden = !pdf || pdfMessage === null;
   $("tab-html").classList.toggle("active", !pdf);
   $("tab-pdf").classList.toggle("active", pdf);
 }
 
+// Shown in the PDF tab in place of the PDF: build progress, or why the build failed.
+function setPdfMessage(message, busy = false) {
+  pdfMessage = message;
+  $("pdf-text").textContent = message ?? "";
+  $("pdf-state").classList.toggle("busy", busy);
+  showTab($("tab-pdf").classList.contains("active") ? "pdf" : "html");
+}
+
 async function buildPdf() {
-  const button = $("build-pdf");
-  button.disabled = true;
-  setStatus("Building PDF … (about 10 s)");
+  const source = text();
+  setPdfMessage("Building PDF … about 10 s", true);
   try {
-    const { pdf, messages } = await api.buildPdf(workspace, text());
-    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-    pdfUrl = URL.createObjectURL(pdf);
-    $("pdf").src = pdfUrl;
-    $("tab-pdf").disabled = false;
-    showTab("pdf");
+    const messages = await api.buildPdf(workspace, source);
+    builtText = source;
+    builds += 1;
+    setPdfMessage(null);
+    pdfView ??= createPdfView($("pdf"));
+    await pdfView.show(api.pdfUrl(workspace, builds));
+    $("download-pdf").href = api.pdfUrl(workspace, builds);
+    $("download-pdf").hidden = false;
     setStatus(messages.length ? `PDF built with ${messages.length} message(s)` : "PDF built");
   } catch (error) {
-    setStatus(error.message);
-  } finally {
-    button.disabled = false;
+    builtText = null;
+    setPdfMessage(error.message);
   }
+}
+
+// Builds only when the text differs from the last PDF; a click during a build waits for it.
+function showPdf() {
+  showTab("pdf");
+  if (text() !== builtText && !building) building = buildPdf().finally(() => { building = null; });
 }
 
 $("file").addEventListener("change", (e) => handleFile(e.target.files[0]));
@@ -150,24 +173,20 @@ $("try-example").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
-$("build-pdf").addEventListener("click", buildPdf);
 
-// Two clicks instead of a dialog: the session and unsaved edits are discarded.
-let confirmTimer = null;
-$("new-file").addEventListener("click", async () => {
-  const button = $("new-file");
-  if (!button.classList.contains("confirm")) {
-    button.classList.add("confirm");
-    button.textContent = "Click again to discard";
-    confirmTimer = setTimeout(() => {
-      button.classList.remove("confirm");
-      button.textContent = "New file";
-    }, 4000);
-    return;
-  }
-  clearTimeout(confirmTimer);
-  await api.closeWorkspace(workspace).catch(() => {});
-  location.reload();
-});
+// Leaving goes through the browser's own "Leave site?" dialog (beforeunload below).
+$("new-file").addEventListener("click", () => location.assign("/"));
 $("tab-html").addEventListener("click", () => showTab("html"));
-$("tab-pdf").addEventListener("click", () => showTab("pdf"));
+$("tab-pdf").addEventListener("click", showPdf);
+// The session cannot be reached again once the page is left, edited or not. Browsers
+// show their own wording.
+window.addEventListener("beforeunload", (event) => {
+  if (!workspace) return;
+  event.preventDefault();
+  event.returnValue = "";  // Safari before 17 ignores preventDefault here
+});
+// Confirmed: free the session now instead of after two idle hours. A page kept in the
+// back-forward cache may come back, so its session stays.
+window.addEventListener("pagehide", (event) => {
+  if (workspace && !event.persisted) api.closeWorkspace(workspace).catch(() => {});
+});

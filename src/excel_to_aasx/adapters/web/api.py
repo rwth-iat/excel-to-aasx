@@ -104,18 +104,24 @@ class Api:
         disposition = {"Content-Disposition": 'attachment; filename="document.zip"'}
         return Response(data, media_type="application/zip", headers=disposition)
 
-    async def pdf(self, workspace_id: str, request: Request) -> FileResponse:
+    async def pdf(self, workspace_id: str, request: Request) -> JSONResponse:
         main = self._write_document(self._folder(workspace_id), await self._text(request))
         if not self._builds.acquire(blocking=False):
             raise HTTPException(429, "the PDF builder is busy, try again in a few seconds")
         try:
-            path, messages = await run_in_threadpool(self._services.compile_pdf, str(main))
+            _, messages = await run_in_threadpool(self._services.compile_pdf, str(main))
         except ValueError as error:
             raise HTTPException(422, self._short(f"PDF build failed: {error}")) from error
         finally:
             self._builds.release()
-        headers = {"X-Build-Messages": json.dumps(messages)[:2000]}
-        return FileResponse(path, media_type="application/pdf", headers=headers)
+        return JSONResponse({"messages": messages})
+
+    def built_pdf(self, workspace_id: str) -> FileResponse:
+        folder = self._folder(workspace_id)
+        path = (folder / "doc" / self._meta(folder)["main"]).with_suffix(".pdf")
+        if not path.is_file():
+            raise HTTPException(404, "no PDF built yet")
+        return FileResponse(path, media_type="application/pdf", filename="document.pdf")
 
     async def diagram(self, workspace_id: str, request: Request) -> Response:
         self._folder(workspace_id)

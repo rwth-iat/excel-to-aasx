@@ -24,7 +24,6 @@ from tests.adapters.test_aasx_reader import LIMIT
 from tests.demo import DEMO
 
 
-
 def _fake_pdf(adoc: str) -> tuple[str, list[str]]:
     target = Path(adoc).with_suffix(".pdf")
     target.write_bytes(b"%PDF-1.4 " + Path(adoc).read_bytes()[:20])
@@ -48,7 +47,9 @@ def _app(tmp_path, compile_pdf=_fake_pdf, render_diagram=_fake_svg, **limits):
     export = partial(export_document, AasxDocumentReader(LIMIT), FolderDocumentWriter())
     opener = partial(open_upload, import_, add, partial(has_document, editor), export)
     workspaces = Workspaces(tmp_path / "ws", idle_seconds=60, max_count=limits.pop("max_count", 10))
-    app = create_app(WebServices(opener, compile_pdf, render_diagram), workspaces, WebLimits(**limits))
+    app = create_app(
+        WebServices(opener, compile_pdf, render_diagram), workspaces, WebLimits(**limits)
+    )
     return TestClient(app), workspaces
 
 
@@ -118,9 +119,13 @@ def test_edit_save_zip_and_pdf(client):
     main = next(n for n in archive.namelist() if n.endswith(".adoc"))
     assert archive.read(main) == b"= Edited\n"
     assert "my-theme.yml" in archive.namelist()
-    pdf = client.post(f"/api/workspaces/{workspace}/pdf", content="= For PDF\n")
+    assert client.get(f"/api/workspaces/{workspace}/document.pdf").status_code == 404
+    build = client.post(f"/api/workspaces/{workspace}/pdf", content="= For PDF\n")
+    assert build.status_code == 200
+    assert build.json() == {"messages": ["asciidoctor: WARNING: fake"]}
+    pdf = client.get(f"/api/workspaces/{workspace}/document.pdf")
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-1.4 = For PDF")
-    assert pdf.headers["x-build-messages"] == '["asciidoctor: WARNING: fake"]'
+    assert pdf.headers["content-disposition"] == 'attachment; filename="document.pdf"'
 
 
 def test_rejects_bad_uploads(client, tmp_path):
